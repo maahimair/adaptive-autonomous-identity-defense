@@ -1,27 +1,12 @@
 # Adaptive Autonomous Identity Defense & Deception Framework (AAIDD)
 
-A next-generation autonomous security gateway for identity-based attacks. It
-intercepts authentication events, models distributed "low and slow" credential
-stuffing behaviour, and responds by behavioural blocking, adaptive deception
-(tarpitting), and collaborative threat-intelligence sync.
-
-![Python](https://img.shields.io/badge/python-3.x-blue)
-![Status](https://img.shields.io/badge/status-prototype-orange)
-
----
+A next-generation autonomous security gateway for identity-based attacks. It intercepts authentication events, models distributed "low and slow" credential stuffing behavior, and responds with behavioral blocking, adaptive deception (tarpitting), and collaborative threat-intelligence sync.
 
 ## Problem
 
-Traditional intrusion detection and prevention systems rely on static
-thresholds that sophisticated threat actors bypass easily using distributed,
-low-rate credential stuffing across many source addresses. No single IP ever
-crosses the alert threshold, so the attack proceeds unnoticed.
+Traditional intrusion detection and prevention systems rely on static thresholds that sophisticated threat actors bypass easily using distributed, low-rate credential stuffing across many source addresses. No single IP ever crosses the alert threshold, so the attack proceeds unnoticed.
 
-AAIDD correlates authentication failures **by source over a sliding time
-window** instead of evaluating each IP in isolation, which is what makes
-"low and slow" distributed patterns visible.
-
----
+AAIDD correlates authentication failures **by source over a sliding time window** instead of evaluating each IP in isolation, which is what makes "low and slow" distributed patterns visible.
 
 ## System Architecture & Data Flow
 
@@ -53,8 +38,6 @@ window** instead of evaluating each IP in isolation, which is what makes
                                        (Real-time attack profiles & metrics)
 ```
 
----
-
 ## Components
 
 | Module | Path | Purpose |
@@ -64,11 +47,9 @@ window** instead of evaluating each IP in isolation, which is what makes
 | Threat swarm sync | `threat_swarm/swarm_sync.py` | Signs and broadcasts indicators of compromise to the shared blocklist registry |
 | Attack simulator | `attacker_engine/auth_flood.py` | Lab-only generator of the failed-login telemetry the defender detects |
 
----
-
 ## Repository Structure
 
-```text
+```
 adaptive-autonomous-identity-defense/
 ├── README.md
 ├── requirements.txt
@@ -87,8 +68,6 @@ adaptive-autonomous-identity-defense/
     └── test_defender_and_deception.py
 ```
 
----
-
 ## Installation
 
 ```bash
@@ -97,53 +76,31 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-The defender and deception modules need **only the Python standard library**.
-`paramiko` is required for the lab attack simulator and `requests` for live
-swarm transmission; both degrade gracefully with a clear message when absent.
-
----
+The defender and deception modules need **only the Python standard library**. `paramiko` is required for the lab attack simulator and `requests` for live swarm transmission; both degrade gracefully with a clear message when absent.
 
 ## Usage
 
-### Behavioural detection
+### Behavioural Detection
 
 ```bash
 python defender_engine/log_sentinel.py
 ```
 
-Tails `auth.log` (override with `AAIDD_LOG_PATH`) and appends JSONL alerts to
-`telemetry_siem/alert_live.json` (override with `AAIDD_OUTPUT_PATH`). The tail
-loop buffers partial lines and handles log rotation.
+Tails `auth.log` (override with `AAIDD_LOG_PATH`) and appends JSONL alerts to `telemetry_siem/alert_live.json` (override with `AAIDD_OUTPUT_PATH`). The tail loop buffers partial lines and handles log rotation.
 
-Rotation is detected two ways, because `copytruncate` — the default mode for
-many `logrotate` configurations — empties the file *in place* and so leaves the
-inode unchanged:
+**Rotation detection** — two mechanisms catch both `copytruncate` and rename-and-recreate rotation modes, ensuring no attack lines are missed after a logrotate cycle.
 
-- **inode change** — a rename-and-recreate rotation, handled by reopening the
-  file.
-- **the head of the file changed, or it shrank below the read offset** — an
-  in-place truncation, handled by rewinding to the start. The head check is
-  what catches the case where new lines are appended fast enough to push the
-  file back past the stale offset before the next poll, which a size
-  comparison alone would miss.
+Trigger default: **3 failures from one source within 10 seconds**.
 
-Without the second check, every attack line written after a rotation goes
-unseen for the remaining lifetime of the process.
-
-Trigger defaults: **3 failures from one source within 10 seconds**.
-
-### Adaptive deception tarpit
+### Adaptive Deception Tarpit
 
 ```bash
 python deception_tarpit/mock_shell.py
 ```
 
-Presents a fake `ubuntu@prod-db-server` shell. Nothing touches the real
-filesystem — the entire host is an in-memory tree. Destructive commands
-(`rm`) report success without doing anything, and `sudo`/`su` fail
-indefinitely so the attacker believes escalation is progressing.
+Presents a fake `ubuntu@prod-db-server` shell. Nothing touches the real filesystem — the entire host is an in-memory tree. Destructive commands (`rm`) report success without doing anything, and `sudo`/`su` fail indefinitely so the attacker believes escalation is progressing.
 
-### Threat swarm sync
+### Threat Swarm Sync
 
 ```bash
 export AAIDD_SWARM_SECRET="$(openssl rand -hex 32)"
@@ -151,7 +108,7 @@ python threat_swarm/swarm_sync.py          # dry run: signs and prints only
 python threat_swarm/swarm_sync.py --live   # transmit to AAIDD_REGISTRY_URL
 ```
 
-### Lab attack simulator
+### Lab Attack Simulator
 
 ```bash
 python attacker_engine/auth_flood.py
@@ -159,19 +116,15 @@ python attacker_engine/auth_flood.py
 
 Targets loopback only by default. See "Safety rails" below.
 
----
-
 ## Configuration
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
 | `AAIDD_LOG_PATH` | defender | Auth log to tail |
-| `AAIDD_OUTPUT_PATH` | defender | Where JSONL alerts are written. Defaults to `telemetry_siem/alert_live.json`, deliberately kept separate from the committed `sample_alerts.json` fixture so running the defender never dirties it |
+| `AAIDD_OUTPUT_PATH` | defender | Where JSONL alerts are written. Defaults to `telemetry_siem/alert_live.json` |
 | `AAIDD_SWARM_SECRET` | swarm | Per-node HMAC signing key (required) |
 | `AAIDD_NODE_ID` | swarm | Node identity sent with every broadcast |
 | `AAIDD_REGISTRY_URL` | swarm | Blocklist registry endpoint |
-
----
 
 ## SIEM Alert Schema
 
@@ -193,10 +146,7 @@ Behavioural alerts (`AAIDD-IDENTITY-ANOMALY-01`):
 }
 ```
 
-Deception events (`AAIDD-DECEPTION-ENGAGEMENT-02`) carry `captured_input` and a
-snapshot of `environment_state`.
-
----
+Deception events (`AAIDD-DECEPTION-ENGAGEMENT-02`) carry `captured_input` and a snapshot of `environment_state`.
 
 ## Tests
 
@@ -204,84 +154,59 @@ snapshot of `environment_state`.
 python -m pytest tests -q
 ```
 
-38 tests covering log parsing, sliding-window alerting, burst de-duplication,
-alert re-arming, path-traversal containment in the fake shell, telemetry
-failure handling, and HMAC signing/verification. Runs fully offline — no SSH,
-no network.
+38 tests covering log parsing, sliding-window alerting, burst de-duplication, alert re-arming, path-traversal containment in the fake shell, telemetry failure handling, and HMAC signing/verification. Runs fully offline — no SSH, no network.
 
-The rotation and telemetry-durability tests drive the real tail loop against a
-temporary log, and are regression tests for two defects that made the detector
-fail open:
+The rotation and telemetry-durability tests drive the real tail loop against a temporary log, and are regression tests for two defects that made the detector fail open:
 
-- **`copytruncate` dropped every alert.** The loop only detected rotation by
-  inode change. An in-place truncation preserves the inode, so after a
-  `logrotate` cycle the read offset stayed past the new end of file and no
-  subsequent attack was ever detected.
-- **A failed alert write was a permanent suppression.** The dedup flag was set
-  before the write was attempted, so an alert that could not be persisted was
-  announced to the console, stored nowhere, and never retried.
+- **`copytruncate` dropped every alert.** The loop only detected rotation by inode change. An in-place truncation preserves the inode, so after a `logrotate` cycle the read offset stayed past the new end of file and no subsequent attack was ever detected.
 
-Both are covered at two timings, with and without a gap between the truncate
-and the next write.
+- **A failed alert write was a permanent suppression.** The dedup flag was set before the write was attempted, so an alert that could not be persisted was announced to the console, stored nowhere, and never retried.
 
----
+Both are covered at two timings, with and without a gap between the truncate and the next write.
 
 ## Safety Rails
 
-This is a defensive research prototype. The attack simulator is fenced in:
+- **Loopback only by default.** Targeting any other host raises `LabTargetNotAllowedError` unless `allow_remote=True` is passed explicitly.
 
-* **Loopback only by default.** Targeting any other host raises
-  `LabTargetNotAllowedError` unless `allow_remote=True` is passed explicitly.
-* **Never trusts host keys.** `RejectPolicy` is always set, so a MITM cannot
-  silently intercept even lab traffic.
-* **Never logs passwords.** Only the username, attempt count and outcome are
-  printed, so terminal scrollback and CI logs never contain usable credentials.
-* **Short timeouts.** 2-second connect, banner and auth timeouts.
-* **Documentation-range IPs.** Sample indicators use RFC 5737 reserved ranges
-  (`198.51.100.0/24`, `203.0.113.0/24`), which cannot resolve to a real host.
+- **Never trusts host keys.** `RejectPolicy` is always set, so a MITM cannot silently intercept even lab traffic.
 
-`threat_swarm/swarm_sync.py` refuses to run with an empty HMAC key, because an
-empty key still produces a valid signature that anyone could forge.
+- **Never logs passwords.** Only the username, attempt count and outcome are printed, so terminal scrollback and CI logs never contain usable credentials.
 
----
+- **Short timeouts.** 2-second connect, banner and auth timeouts.
+
+- **Documentation-range IPs.** Sample indicators use RFC 5737 reserved ranges (`198.51.100.0/24`, `203.0.113.0/24`), which cannot resolve to a real host.
+
+- `threat_swarm/swarm_sync.py` refuses to run with an empty HMAC key, because an empty key still produces a valid signature that anyone could forge.
 
 ## Tech Stack
 
-* Core automation: Python 3.x, Linux systems engineering
-* Simulation: Paramiko (SSH automation)
-* Log processing: Regular expressions, structured JSON schema
-* Analytics / SIEM: Splunk, ELK stack
-
----
+- Core automation: Python 3.x, Linux systems engineering
+- Simulation: Paramiko (SSH automation)
+- Log processing: Regular expressions, structured JSON schema
+- Analytics / SIEM: Splunk, ELK stack
 
 ## Roadmap
 
-- [x] System architecture design and flow mapping
-- [x] Phase 1 — Core authentication interceptor and regex log processing engine
-- [x] Phase 2 — Low and slow behavioural feature extraction pipeline
-- [x] Phase 3 — Adaptive deception socket router and tarpit engine
-- [x] Phase 4 — Swarm API registry client and SIEM schema output
-- [ ] Phase 5 — Live Socket/IP routing into the tarpit (currently simulated)
-- [ ] Phase 6 — Splunk / ELK dashboard integration
-- [ ] Phase 7 — Password-entropy and breach-dictionary correlation
+- Phase 1 — Core authentication interceptor and regex log processing engine
+- Phase 2 — Low and slow behavioural feature extraction pipeline
+- Phase 3 — Adaptive deception socket router and tarpit engine
+- Phase 4 — Swarm API registry client and SIEM schema output
+- Phase 5 — Live Socket/IP routing into the tarpit (currently simulated)
+- Phase 6 — Splunk / ELK dashboard integration
+- Phase 7 — Password-entropy and breach-dictionary correlation
 
 ## Limitations
 
-* The sliding window is evaluated per source IP only; true distributed
-  correlation across many low-volume IPs needs shared state or clustering.
-* The sliding window is measured on *ingestion* time (`time.time()`), not on
-  the timestamp parsed out of each log line. Backfilled or replayed log
-  segments therefore appear as a burst even when they span hours of real time.
-  Parsing the syslog timestamp and windowing on it would fix this.
-* `ip_state_history` never evicts keys, only the timestamps inside them. Over a
-  long-running deployment a rotating-IP flood grows the dict without bound.
-* The source-IP sanitiser strips everything that is not a digit or a dot, which
-  destroys IPv6 addresses and collapses distinct hostnames into one shared
-  bucket (`a.evil.example`, `b.evil.example` and `c.evil.example` all become
-  `".."`). `ipaddress.ip_address()` validation would fix this.
-* The shield `Failed password` regex covers the common `auth.log` formats but
-  not journald output. A `journalctl -f` adapter would broaden coverage.
-* `threat_swarm` transport is functional but the registry API contract is
-  internal and undocumented.
-* The "low and slow" detection window and threshold are static constants and
-  have not been tuned against production traffic.
+- The sliding window is evaluated per source IP only; true distributed correlation across many low-volume IPs needs shared state or clustering.
+
+- The sliding window is measured on *ingestion* time (`time.time()`), not on the timestamp parsed out of each log line. Backfilled or replayed log segments therefore appear as a burst even when they span hours of real time.
+
+- `ip_state_history` never evicts keys, only the timestamps inside them. Over a long-running deployment a rotating-IP flood grows the dict without bound.
+
+- The source-IP sanitiser strips everything that is not a digit or a dot, which destroys IPv6 addresses and collapses distinct hostnames into one shared bucket.
+
+- The `Failed password` regex covers the common `auth.log` formats but not journald output. A `journalctl -f` adapter would broaden coverage.
+
+- `threat_swarm` transport is functional but the registry API contract is internal and undocumented.
+
+- The "low and slow" detection window and threshold are static constants and have not been tuned against production traffic.
